@@ -24,7 +24,7 @@ PickNik Inc. modifications (2026): hold-torque lifecycle and regression tests;
 thermal latching, recovery handoff and tests; bounded motion-mode effort
 feedforward and tests; activation position bounds, link-only comm_state and
 virtual-CAN follower tests; configured safe-relax/engage Trigger services,
-measured-pose hold and qualification tests; fork-specific documentation and
-notice installation.
+measured-pose hold and qualification tests; per-joint measured-velocity
+deadband and tests; fork-specific documentation and notice installation.
 Existing author attributions in the source files and Git history are retained.
 These notices do not change the license or claim physical qualification.

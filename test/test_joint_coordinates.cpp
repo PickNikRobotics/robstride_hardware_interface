@@ -20,6 +20,7 @@
 
 #include "robstride_hardware_interface/joint_coordinates.hpp"
 
+using robstride_hardware_interface::ApplyVelocityDeadband;
 using robstride_hardware_interface::JointToMotorTarget;
 using robstride_hardware_interface::PositionWithinBounds;
 using robstride_hardware_interface::WrapToWindow;
@@ -62,4 +63,35 @@ TEST(JointCoordinates, BoundsAreInclusiveWithExplicitFeedbackTolerance)
   EXPECT_FALSE(PositionWithinBounds(3.501, -.02, 3.5, .0004));
   EXPECT_FALSE(PositionWithinBounds(std::numeric_limits<double>::quiet_NaN(), -.02, 3.5, .0004));
   EXPECT_FALSE(PositionWithinBounds(std::numeric_limits<double>::infinity(), -.02, 3.5, .0004));
+}
+
+TEST(JointCoordinates, VelocityDeadbandZeroesOnlyStrictlyBelowTheThreshold)
+{
+  // Below the threshold, either sign, reports exactly +0.0.
+  for (double v : {0.0, -0.0, 1e-9, .149, -.149}) {
+    const double reported = ApplyVelocityDeadband(v, .15);
+    EXPECT_EQ(reported, 0.0) << v;
+    EXPECT_FALSE(std::signbit(reported)) << v;
+  }
+  // At and above it, the reading passes through unchanged.
+  for (double v : {.15, -.15, .1500001, -.3, 2.0}) {
+    EXPECT_EQ(ApplyVelocityDeadband(v, .15), v) << v;
+  }
+}
+
+TEST(JointCoordinates, ZeroVelocityDeadbandLeavesEveryReadingUnchanged)
+{
+  for (double v : {1e-300, -1e-300, .001, -.07, .15, 33.0}) {
+    EXPECT_EQ(ApplyVelocityDeadband(v, 0.0), v) << v;
+  }
+  EXPECT_TRUE(std::signbit(ApplyVelocityDeadband(-0.0, 0.0)));
+}
+
+TEST(JointCoordinates, VelocityDeadbandKeepsNonFiniteReadings)
+{
+  EXPECT_TRUE(std::isnan(ApplyVelocityDeadband(std::numeric_limits<double>::quiet_NaN(), .15)));
+  EXPECT_TRUE(std::isnan(ApplyVelocityDeadband(std::numeric_limits<double>::quiet_NaN(), 0.0)));
+  const double inf = std::numeric_limits<double>::infinity();
+  EXPECT_EQ(ApplyVelocityDeadband(inf, .15), inf);
+  EXPECT_EQ(ApplyVelocityDeadband(-inf, .15), -inf);
 }

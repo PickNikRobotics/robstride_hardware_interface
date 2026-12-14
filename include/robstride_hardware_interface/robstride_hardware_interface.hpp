@@ -85,6 +85,9 @@ struct JointHandle
   double soft_k_position = 0.0;
   // Bound on the motion-mode torque feedforward (N*m, joint frame).
   double max_feedforward_effort = 0.0;
+  // Measured |velocity| below this (rad/s, joint frame) is reported as 0.
+  // From the joint's velocity_deadband parameter; 0 turns it off.
+  double velocity_deadband = 0.0;
   robstride_sdk::RobstrideMotor * motor;  // owned by RobstrideHardware::motors_
 };
 
