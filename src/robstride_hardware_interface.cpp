@@ -338,6 +338,25 @@ CallbackReturn RobstrideHardware::on_init(
       jh.has_soft_limits = true;
     }
 
+    // Optional measured-velocity deadband, also on the <joint> (joint frame).
+    const std::string deadband = GetJointParam(joint, "velocity_deadband", "");
+    if (!deadband.empty()) {
+      try {
+        jh.velocity_deadband = std::stod(deadband);
+      } catch (const std::exception & e) {
+        RCLCPP_ERROR_STREAM(logger_, "Joint '" << joint.name <<
+          "': velocity_deadband must be a number: " << e.what());
+        return CallbackReturn::ERROR;
+      }
+      if (!(std::isfinite(jh.velocity_deadband) && jh.velocity_deadband >= 0.0)) {
+        RCLCPP_ERROR_STREAM(logger_, "Joint '" << joint.name <<
+          "': velocity_deadband must be finite and >= 0, got " << deadband);
+        return CallbackReturn::ERROR;
+      }
+      RCLCPP_INFO_STREAM(logger_, "Joint '" << joint.name << "': measured |velocity| below " <<
+        jh.velocity_deadband << " rad/s is reported as 0");
+    }
+
     // A single-turn reading can only be placed unambiguously inside a
     // window narrower than one turn, so center it on the joint's range.
     const auto lim = info_.limits.find(joint.name);
@@ -865,7 +884,8 @@ return_type RobstrideHardware::read(
     hw_state_position_[i] = JointPosition(i, motor_position);
     measured_in_bounds_[i].store(MeasuredWithinBounds(i, motor_position),
       std::memory_order_relaxed);
-    hw_state_velocity_[i] = dir * st.velocity.load(std::memory_order_relaxed);
+    hw_state_velocity_[i] = ApplyVelocityDeadband(
+      dir * st.velocity.load(std::memory_order_relaxed), joints_[i].velocity_deadband);
     hw_state_effort_[i] = dir * st.torque.load(std::memory_order_relaxed);
     hw_state_temperature_[i] = st.temperature.load(std::memory_order_relaxed);
     hw_state_run_state_[i] =

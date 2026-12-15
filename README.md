@@ -76,6 +76,9 @@ Joint params:
 | Param | Meaning |
 |---|---|
 | `id` | Motor's CAN id. Must match a gpio's `ID`. |
+| `velocity_deadband` | Optional, rad/s in the joint frame, default `0` (off). While the measured \|velocity\| is below it, the `velocity` state interface reports exactly `0`. See below. |
+
+`velocity_deadband` hides the motor's velocity feedback noise at rest. On a reBot standing still under torque, the RS06 joints read velocity noise with a standard deviation of about 0.07 rad/s and the RS00 joints about 0.035 rad/s, with peaks above 0.3 and 0.15 rad/s, while the position stays within a few feedback quanta. A controller that seeds a new command from measured velocity, such as a velocity controller starting a fresh stream, otherwise takes that noise as real motion and moves the arm to brake it. Only the reported velocity changes: a reading at or above the deadband is passed through unchanged, position and effort are untouched, nothing that is commanded changes, and a non-finite reading stays non-finite. Choose a value above the joint's standstill noise; real motion slower than the deadband is reported as 0 as well. Must be finite and `>= 0`; `on_init` rejects anything else.
 
 gpio params:
 
@@ -359,7 +362,7 @@ If utilization is near saturation, or staleness errors appear under load, reduce
 
 ## 11. Virtual CAN qualification
 
-`test_fake_follower` drives the real lifecycle against seven fake RobStride motors (IDs 1–7, host 253) on a kernel `vcan` link: activation from measured state, out-of-bounds refusal, fault versus link loss, a silent joint and the latched freeze, failed and successful reactivation, the 100 °C latch, fault bit 14 under a static hold, gain write versus readback, transmit failure, truncated feedback, torque off, shutdown, position modes and the motor watchdog. `test_joint_coordinates` covers bounds, signs, whole-turn offsets and continuous wrap without CAN encoding. The fake is an independent wire implementation and is not a thermal, load or friction model.
+`test_fake_follower` drives the real lifecycle against seven fake RobStride motors (IDs 1–7, host 253) on a kernel `vcan` link: activation from measured state, out-of-bounds refusal, fault versus link loss, a silent joint and the latched freeze, failed and successful reactivation, the 100 °C latch, fault bit 14 under a static hold, gain write versus readback, transmit failure, truncated feedback, torque off, shutdown, position modes, the motor watchdog and per-joint velocity deadbands. `test_joint_coordinates` covers bounds, signs, whole-turn offsets, continuous wrap and the velocity deadband rule without CAN encoding. The fake is an independent wire implementation and is not a thermal, load or friction model.
 
 `test_relaxation` covers strict configuration loading, every joint's tolerance,
 measured/commanded stillness, missing/gapped/overrun history, nonfinite/health

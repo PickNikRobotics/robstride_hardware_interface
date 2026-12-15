@@ -676,6 +676,71 @@ TEST_F(FollowerTest, MalformedSoftLimitsAreRejectedAtInit)
   EXPECT_EQ(hardware->on_init(params), Callback::ERROR);
 }
 
+TEST_F(FollowerTest, VelocityDeadbandZeroesSlowMeasuredVelocityPerJoint)
+{
+  auto info = Info();
+  info.joints[0].parameters["velocity_deadband"] = "0.2";
+  info.joints[2].parameters["velocity_deadband"] = "0.05";
+  info.gpios[2].parameters["direction"] = "-1";  // deadband is in the joint frame
+  // joint2 declares none: default off.
+  Pose({.2, .7, -.9, -.2, .3, -.4, .5});
+  Initialize(info);
+  ASSERT_EQ(hardware->on_activate(lifecycle), Callback::SUCCESS);
+  Cycle(50);
+  const auto velocity = [this](size_t i) {return state.at(i * 6 + 1).get_optional().value();};
+  const auto effort = [this](size_t i) {return state.at(i * 6 + 2).get_optional().value();};
+  const auto feedback = [this](double v1, double v2, double v3) {
+      follower->motor(0).set_velocity(v1);
+      follower->motor(1).set_velocity(v2);
+      follower->motor(2).set_velocity(v3);
+      Step(*hardware, period, 3);
+    };
+  follower->motor(0).set_effort(1.5);
+  follower->motor(1).set_effort(2.5);
+  follower->motor(2).set_effort(3.5);
+
+  // Standstill-noise sized readings: below J1's and J3's deadbands, J2 unfiltered.
+  feedback(.15, .15, -.03);
+  EXPECT_EQ(velocity(0), 0.0);
+  EXPECT_NEAR(velocity(1), .15, .003);
+  EXPECT_EQ(velocity(2), 0.0);
+  feedback(-.19, -.19, .04);
+  EXPECT_EQ(velocity(0), 0.0);
+  EXPECT_NEAR(velocity(1), -.19, .003);
+  EXPECT_EQ(velocity(2), 0.0);
+  // Faster than the deadband: reported as measured, sign and frame intact.
+  feedback(.25, .25, -.08);
+  EXPECT_NEAR(velocity(0), .25, .003);
+  EXPECT_NEAR(velocity(1), .25, .003);
+  EXPECT_NEAR(velocity(2), .08, .003);
+  feedback(-.3, -.3, .3);
+  EXPECT_NEAR(velocity(0), -.3, .003);
+  EXPECT_NEAR(velocity(2), -.3, .003);
+
+  // Position and effort are untouched, and the held command never moved a motor.
+  EXPECT_NEAR(Position(0), .2, .002);
+  EXPECT_NEAR(Position(1), .7, .002);
+  EXPECT_NEAR(Position(2), .9, .002);
+  EXPECT_NEAR(effort(0), 1.5, .01);
+  EXPECT_NEAR(effort(1), 2.5, .01);
+  EXPECT_NEAR(effort(2), -3.5, .01);
+  EXPECT_NEAR(follower->motor(0).position(), .2, .002);
+  EXPECT_NEAR(follower->motor(2).position(), -.9, .002);
+}
+
+TEST_F(FollowerTest, InvalidVelocityDeadbandIsRejectedAtInit)
+{
+  for (const char * value : {"-0.1", "nan", "inf", "fast"}) {
+    auto info = Info();
+    info.joints[3].parameters["velocity_deadband"] = value;
+    hardware = std::make_unique<Hardware>();
+    hardware_interface::HardwareComponentInterfaceParams params;
+    params.hardware_info = std::move(info);
+    EXPECT_EQ(hardware->on_init(params), Callback::ERROR) << value;
+    hardware.reset();
+  }
+}
+
 }  // namespace
 
 int main(int argc, char ** argv)

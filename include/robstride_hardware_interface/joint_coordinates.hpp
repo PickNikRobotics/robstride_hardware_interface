@@ -42,6 +42,13 @@ inline bool PositionWithinBounds(double value, double lower, double upper, doubl
   return std::isfinite(value) && value >= lower - tolerance && value <= upper + tolerance;
 }
 
+// Reported velocity: exactly 0 while |velocity| < deadband. A deadband of 0
+// leaves every reading unchanged; a NaN reading stays NaN.
+inline double ApplyVelocityDeadband(double velocity, double deadband)
+{
+  return std::abs(velocity) < deadband ? 0.0 : velocity;
+}
+
 }  // namespace robstride_hardware_interface
 
 #endif  // ROBSTRIDE_HARDWARE_INTERFACE__JOINT_COORDINATES_HPP_
